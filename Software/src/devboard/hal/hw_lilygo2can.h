@@ -21,6 +21,11 @@ if opi PSRAM is enabled.
  x35:LED                39:INT
   38:SCK                42:SDI
  x37:SDO                41:nCS
+
+The 38/42/37/41/39 group is the SPI header for the CAN FD add-on. In builds with
+ETHERNET_W5500 it is used for a W5500 Ethernet add-on instead (the two can't be
+fitted at the same time):
+  38:SCK  42:MOSI  37:MISO  41:SCS  39:INT
  x36:ESTOP              40
   16                     4:BAT3_CTRS
   15                     5:BAT2_CTRS
@@ -31,6 +36,15 @@ if opi PSRAM is enabled.
   46:INV_CTR_EN          3:BMS_POWER
 
 */
+
+#ifdef ETHERNET_W5500
+// The CAN FD add-on header is taken by the W5500 Ethernet add-on
+#define HAS_FD_ADDON_HEADER false
+#define ADDON_PIN(pin) GPIO_NUM_NC
+#else
+#define HAS_FD_ADDON_HEADER true
+#define ADDON_PIN(pin) pin
+#endif
 
 class LilyGo2CANHal : public Esp32Hal {
  public:
@@ -56,20 +70,32 @@ class LilyGo2CANHal : public Esp32Hal {
   virtual uint32_t MCP2515_FREQ() { return 16000000; }
 
   // CANFD_ADDON defines for MCP2517
-  virtual gpio_num_t MCP2517_SCK() { return is_fd() ? GPIO_NUM_12 : GPIO_NUM_38; }
-  virtual gpio_num_t MCP2517_SDI() { return is_fd() ? GPIO_NUM_11 : GPIO_NUM_42; }
-  virtual gpio_num_t MCP2517_SDO() { return is_fd() ? GPIO_NUM_13 : GPIO_NUM_37; }
-  virtual gpio_num_t MCP2517_CS() { return is_fd() ? GPIO_NUM_10 : GPIO_NUM_41; }
-  virtual gpio_num_t MCP2517_INT() { return is_fd() ? GPIO_NUM_8 : GPIO_NUM_39; }
+  virtual gpio_num_t MCP2517_SCK() { return is_fd() ? GPIO_NUM_12 : ADDON_PIN(GPIO_NUM_38); }
+  virtual gpio_num_t MCP2517_SDI() { return is_fd() ? GPIO_NUM_11 : ADDON_PIN(GPIO_NUM_42); }
+  virtual gpio_num_t MCP2517_SDO() { return is_fd() ? GPIO_NUM_13 : ADDON_PIN(GPIO_NUM_37); }
+  virtual gpio_num_t MCP2517_CS() { return is_fd() ? GPIO_NUM_10 : ADDON_PIN(GPIO_NUM_41); }
+  virtual gpio_num_t MCP2517_INT() { return is_fd() ? GPIO_NUM_8 : ADDON_PIN(GPIO_NUM_39); }
   virtual uint32_t MCP2517_FREQ() { return is_fd() ? 40000000 : 0; }
 
   // Use the 2515 SPI bus for the add-on on the FD (as it isn't being used for a 2515)
   virtual uint8_t MCP2517_BUS2() { return DEFAULT_MCP2515_BUS; }
-  virtual gpio_num_t MCP2517_SCK2() { return is_fd() ? GPIO_NUM_38 : GPIO_NUM_NC; }
-  virtual gpio_num_t MCP2517_SDI2() { return is_fd() ? GPIO_NUM_42 : GPIO_NUM_NC; }
-  virtual gpio_num_t MCP2517_SDO2() { return is_fd() ? GPIO_NUM_37 : GPIO_NUM_NC; }
-  virtual gpio_num_t MCP2517_CS2() { return is_fd() ? GPIO_NUM_41 : GPIO_NUM_NC; }
-  virtual gpio_num_t MCP2517_INT2() { return is_fd() ? GPIO_NUM_39 : GPIO_NUM_NC; }
+  virtual gpio_num_t MCP2517_SCK2() { return is_fd() ? ADDON_PIN(GPIO_NUM_38) : GPIO_NUM_NC; }
+  virtual gpio_num_t MCP2517_SDI2() { return is_fd() ? ADDON_PIN(GPIO_NUM_42) : GPIO_NUM_NC; }
+  virtual gpio_num_t MCP2517_SDO2() { return is_fd() ? ADDON_PIN(GPIO_NUM_37) : GPIO_NUM_NC; }
+  virtual gpio_num_t MCP2517_CS2() { return is_fd() ? ADDON_PIN(GPIO_NUM_41) : GPIO_NUM_NC; }
+  virtual gpio_num_t MCP2517_INT2() { return is_fd() ? ADDON_PIN(GPIO_NUM_39) : GPIO_NUM_NC; }
+
+#ifdef ETHERNET_W5500
+  // W5500 Ethernet add-on on the CAN FD add-on header. It takes whichever SPI bus
+  // the on-board CAN controller isn't using (the same one the CAN FD add-on would).
+  virtual uint8_t W5500_BUS() { return is_fd() ? DEFAULT_MCP2515_BUS : DEFAULT_MCP2517_BUS; }
+  virtual gpio_num_t W5500_SCK() { return GPIO_NUM_38; }
+  virtual gpio_num_t W5500_MOSI() { return GPIO_NUM_42; }
+  virtual gpio_num_t W5500_MISO() { return GPIO_NUM_37; }
+  virtual gpio_num_t W5500_CS() { return GPIO_NUM_41; }
+  virtual gpio_num_t W5500_INT() { return GPIO_NUM_39; }
+  virtual gpio_num_t W5500_RST() { return GPIO_NUM_NC; }  // module's own pull-up; the driver resets it over SPI
+#endif
 
   // Contactor handling
   virtual gpio_num_t POSITIVE_CONTACTOR_PIN() { return GPIO_NUM_48; }
@@ -167,9 +193,9 @@ class LilyGo2CANHal : public Esp32Hal {
       case comm_interface::CanAddonMcp2515:
         return is_fd() ? "" : "CAN A (MCP2515)";
       case comm_interface::CanFdAddonMcp2518:
-        return is_fd() ? "CAN FD A (MCP2518)" : "CAN FD (MCP2518 add-on)";
+        return is_fd() ? "CAN FD A (MCP2518)" : (HAS_FD_ADDON_HEADER ? "CAN FD (MCP2518 add-on)" : "");
       case comm_interface::CanFdAddonMcp2518_2:
-        return is_fd() ? "CAN FD (MCP2518 add-on)" : "";
+        return (is_fd() && HAS_FD_ADDON_HEADER) ? "CAN FD (MCP2518 add-on)" : "";
       case comm_interface::Modbus:
         return "Modbus (Add-on)";
       case comm_interface::RS485:

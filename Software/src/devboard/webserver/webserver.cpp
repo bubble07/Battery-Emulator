@@ -25,6 +25,7 @@
 #include "../../shunt/Shunt.h"
 #include "../espnow/espnow.h"
 #include "../mqtt/mqtt.h"
+#include "../network/ethernet.h"
 #include "../network/hostname.h"
 #include "../network/local_peer.h"
 #include "../network/network_status.h"
@@ -97,9 +98,9 @@ static uint32_t ipv4_host_order(const IPAddress& ip) {
 // The peer address and Host header checks of local_peer.h. The web server listens on IPv4 only
 // (AsyncTCPSock binds AF_INET), so the peer is always IPv4.
 static bool webserver_request_is_local(AsyncWebServerRequest* request) {
-  const uint32_t own_ip = ipv4_host_order(WiFi.localIP());
-  if (!ipv4_is_local_peer(ipv4_host_order(request->client()->remoteIP()), own_ip, ipv4_host_order(WiFi.subnetMask()),
-                          ipv4_host_order(WiFi.gatewayIP()))) {
+  const uint32_t own_ip = ipv4_host_order(network_localIP());
+  if (!ipv4_is_local_peer(ipv4_host_order(request->client()->remoteIP()), own_ip, ipv4_host_order(network_subnetMask()),
+                          ipv4_host_order(network_gatewayIP()))) {
     return false;
   }
   return http_host_is_local(request->host().c_str(), active_hostname().c_str(), own_ip,
@@ -1799,6 +1800,19 @@ static bool render_live(CheckedHtml& content) {
       content += "<h4>CAN TX function timing: " + String(datalayer.system.status.time_snap_cantx_us) + " us</h4>";
     }
 
+    if (ethernet_started()) {
+      content += "<h4>Ethernet: ";
+      if (ethernet_connected()) {
+        content += "Connected, " + String(ethernet_link_speed_mbps()) + " Mbps " +
+                   (ethernet_full_duplex() ? "full" : "half") + " duplex";
+      } else if (ethernet_link_speed_mbps() > 0) {
+        content += "Link up, waiting for IP address";
+      } else {
+        content += "No link (using Wi-Fi if configured)";
+      }
+      content += "</h4>";
+    }
+
     // SSID/RSSI/channel are WiFi-specific; only show them when configured
     if (!ssid.empty()) {
       content += "<h4>SSID: " + html_escape(ssid.c_str());
@@ -1810,7 +1824,7 @@ static bool render_live(CheckedHtml& content) {
     }
     // Reachability/hostname/IP reflect the active interface
     if (network_connected()) {
-      content += "<h4>" + html_escape(active_hostname()) + " [" + WiFi.localIP().toString();
+      content += "<h4>" + html_escape(active_hostname()) + " [" + network_localIP().toString();
       if (espnow_is_running()) {
         // MAC is the station address, which is also the source address of the ESPNow
         // frames - handy when filling in the ESPNow receiver MAC list on another node.

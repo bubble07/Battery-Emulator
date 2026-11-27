@@ -2,6 +2,7 @@
 #include "../../communication/contactorcontrol/comm_contactorcontrol.h"  // hold_pins_across_reset()
 #include "../../communication/nvm/comm_nvm.h"
 #include "../hal/hal.h"                 // esp32hal / AP_BUTTON_PIN()
+#include "../network/ethernet.h"        // ethernet_blocks_wifi_sta()
 #include "../network/hostname.h"        // active_hostname()
 #include "../network/network_status.h"  // network_bring_services_up()
 #include "../safety/safety.h"
@@ -50,6 +51,9 @@ static uint16_t reconnectAttempts = 0;  // Counter for reconnect attempts
 static uint16_t current_full_reconnect_interval = INIT_WIFI_FULL_RECONNECT_INTERVAL;
 static uint16_t current_check_interval = WIFI_CHECK_INTERVAL;
 static bool connected_once = false;
+// True while the station is deliberately kept off because Ethernet is the active
+// interface. Wi-Fi then serves only as the fallback (plus AP and ESP-NOW).
+static bool sta_parked_for_ethernet = false;
 
 bool ap_active = false;
 static bool ap_button_inited = false;
@@ -262,6 +266,30 @@ void wifi_monitor() {
 
   unsigned long currentMillis = millis();
 
+  // Ethernet first, Wi-Fi station as the fallback.
+  if (ethernet_blocks_wifi_sta()) {
+    sta_parked_for_ethernet = true;  // set first, so onWifiDisconnect() doesn't raise an event
+    // Checked on every pass, not just on the transition, in case the driver's own
+    // auto-reconnect brings the station back while Ethernet is in use.
+    if (WiFi.isConnected()) {
+      logging.println("Ethernet is up, disconnecting Wi-Fi station (kept as fallback)");
+      WiFi.disconnect();
+    }
+    return;
+  }
+  if (sta_parked_for_ethernet) {
+    sta_parked_for_ethernet = false;
+    LOG_SET_NEXT_SEVERITY(5);  // notice
+    logging.println("Ethernet unavailable, falling back to Wi-Fi");
+    hasConnectedBefore = false;
+    reconnectAttempts = 0;
+    current_full_reconnect_interval = INIT_WIFI_FULL_RECONNECT_INTERVAL;
+    current_check_interval = WIFI_CHECK_INTERVAL;
+    lastWiFiCheck = currentMillis;
+    connectToWiFi();
+    return;
+  }
+
   // Check if it's time to monitor the Wi-Fi status
   // WIFI_CHECK_INTERVAL for normal checks and INIT_WIFI_FULL_RECONNECT_INTERVAL for first connections or  full connect attepts
   if ((hasConnectedBefore && (currentMillis - lastWiFiCheck > current_check_interval)) ||
@@ -337,6 +365,10 @@ void connectToWiFi() {
     return;
   }
 
+  if (ethernet_blocks_wifi_sta()) {
+    return;  // Ethernet is (or may soon be) up; wifi_monitor() connects the station if it isn't
+  }
+
   if (!wifi_connected()) {
     lastReconnectAttempt = millis();  // Reset the reconnect attempt timer
     if (wifi_channel > 14) {
@@ -398,7 +430,7 @@ void onWifiGotIP(WiFiEvent_t event, WiFiEventInfo_t info) {
 // Event handler for Wi-Fi disconnection
 void onWifiDisconnect(WiFiEvent_t event, WiFiEventInfo_t info) {
 
-  if (connected_once) {
+  if (connected_once && !sta_parked_for_ethernet) {
     set_event(EVENT_WIFI_DISCONNECT, 0);  // also printing a log entry
   }
   //we dont do anything here, the reconnect will be handled by the monitor

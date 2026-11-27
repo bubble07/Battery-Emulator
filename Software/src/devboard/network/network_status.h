@@ -6,7 +6,11 @@
 
 bool network_connected();
 
+// Address details of the active interface (Ethernet if up, otherwise Wi-Fi station)
 IPAddress network_localIP();
+IPAddress network_subnetMask();
+IPAddress network_gatewayIP();
+IPAddress network_dnsIP();
 
 // Bring up the interface-agnostic services that run once any interface acquires
 // an IP: log the address, start syslog, and start the mDNS responder. Called

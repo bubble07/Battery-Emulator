@@ -23,6 +23,7 @@
 #include "src/devboard/display/display.h"
 #include "src/devboard/espnow/espnow.h"
 #include "src/devboard/mqtt/mqtt.h"
+#include "src/devboard/network/ethernet.h"
 #include "src/devboard/safety/parallel_safety.h"
 #include "src/devboard/safety/restart_core_reset.h"
 #include "src/devboard/safety/safety.h"
@@ -77,6 +78,13 @@ Watchdog mqtt_loop_watchdog;
 
 Logging logging;
 
+#ifdef ETHERNET_W5500
+// Set by setup() once init_CAN() is done. The W5500 shares the SPI peripherals
+// (and, on the T-2CAN, the add-on detection) with the CAN controllers, so the
+// connectivity task waits for this before starting Ethernet.
+static volatile bool can_init_done = false;
+#endif
+
 static std::list<Transmitter*> transmitters;
 void register_transmitter(Transmitter* transmitter) {
   transmitters.push_back(transmitter);
@@ -106,6 +114,16 @@ void init_serial() {
 
 void connectivity_loop(void*) {
   esp_task_wdt_add(NULL);  // Register this task with WDT
+
+#ifdef ETHERNET_W5500
+  while (!can_init_done) {
+    esp_task_wdt_reset();
+    delay(10);
+  }
+  // Before init_WiFi(): Wi-Fi station mode only connects if Ethernet doesn't come up
+  init_ethernet();
+#endif
+
   // Init wifi
   init_WiFi();
 
@@ -768,6 +786,9 @@ void setup() {
 
   // Init CAN only after any CAN receivers have had a chance to register.
   init_CAN();
+#ifdef ETHERNET_W5500
+  can_init_done = true;
+#endif
 
   init_equipment_stop_button();
 

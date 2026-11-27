@@ -7,6 +7,7 @@
 #include "../../datalayer/battery_aggregate.h"
 #include "../../datalayer/datalayer.h"
 #include "../hal/hal.h"
+#include "../network/ethernet.h"
 #include "../network/network_status.h"
 #include "../utils/events.h"
 #include "../utils/logging.h"
@@ -410,9 +411,13 @@ static void print_network_status(int row) {
 
   if (network_connected()) {
     cpy(buf, network_localIP().toString().c_str());
-    print3(buf + 16, WiFi.RSSI());
-    buf[19] = 'd';
-    buf[20] = 'B';
+    if (ethernet_connected()) {
+      cpy(buf + 18, "ETH");
+    } else {
+      print3(buf + 16, WiFi.RSSI());
+      buf[19] = 'd';
+      buf[20] = 'B';
+    }
   }
 
   write_text(0, row, buf, false);

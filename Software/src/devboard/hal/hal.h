@@ -158,6 +158,16 @@ class Esp32Hal {
   // Value for first MCP2517 CLKODIV register (default, divide by 10)
   virtual int MCP2517_CLKODIV() { return 0b11; }
 
+  // W5500 SPI Ethernet add-on. Only used by firmware built with ETHERNET_W5500.
+  // INT and RST are optional (GPIO_NUM_NC = not connected).
+  virtual uint8_t W5500_BUS() { return DEFAULT_MCP2517_BUS; }
+  virtual gpio_num_t W5500_SCK() { return GPIO_NUM_NC; }
+  virtual gpio_num_t W5500_MISO() { return GPIO_NUM_NC; }
+  virtual gpio_num_t W5500_MOSI() { return GPIO_NUM_NC; }
+  virtual gpio_num_t W5500_CS() { return GPIO_NUM_NC; }
+  virtual gpio_num_t W5500_INT() { return GPIO_NUM_NC; }
+  virtual gpio_num_t W5500_RST() { return GPIO_NUM_NC; }
+
 #ifndef SMALL_FLASH_DEVICE
   // CHAdeMO support pin dependencies
   virtual gpio_num_t CHADEMO_PIN_2() { return GPIO_NUM_NC; }

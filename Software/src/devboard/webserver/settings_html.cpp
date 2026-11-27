@@ -10,7 +10,8 @@
 #include "../../datalayer/battery_aggregate.h"
 #include "../../datalayer/datalayer.h"
 #include "../mqtt/mqtt.h"
-#include "../network/hostname.h"  // default_hostname()
+#include "../network/hostname.h"        // default_hostname()
+#include "../network/network_status.h"  // network_localIP()
 #include "html_escape.h"
 #include "index_html.h"
 #include "src/battery/BATTERIES.h"
@@ -791,20 +792,20 @@ String raw_settings_processor(const String& var, BatteryEmulatorSettingsStore& s
   // lease is a matter of ticking the checkbox. Empty when there is no station link (AP-only mode) - we
   // have nothing meaningful to suggest and made-up examples would only invite copying them verbatim.
   if (var == "LOCALIPPH") {
-    return WiFi.isConnected() ? WiFi.localIP().toString() : String();
+    return network_connected() ? network_localIP().toString() : String();
   }
 
   if (var == "GATEWAYPH") {
-    return WiFi.isConnected() ? WiFi.gatewayIP().toString() : String();
+    return network_connected() ? network_gatewayIP().toString() : String();
   }
 
   if (var == "SUBNETPH") {
-    return WiFi.isConnected() ? WiFi.subnetMask().toString() : String();
+    return network_connected() ? network_subnetMask().toString() : String();
   }
 
   if (var == "DNSPH") {
-    IPAddress dns = WiFi.dnsIP();
-    return (WiFi.isConnected() && dns != IPAddress(0, 0, 0, 0)) ? dns.toString() : String();
+    IPAddress dns = network_dnsIP();
+    return (network_connected() && dns != IPAddress(0, 0, 0, 0)) ? dns.toString() : String();
   }
 
   // Emitted once per use so the regex is stored in flash a single time, not once per input field.
